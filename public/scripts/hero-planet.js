@@ -8,160 +8,190 @@
     }
   `;
 
-  const FRAG = `
-    precision highp float;
+  // Real 4K NASA/Hubble/Cassini Jupiter equirectangular map rendered with physically-based
+  // gas-giant atmospheric optics (Minnaert limb darkening + subtle Rayleigh limb scatter).
+  // - Zero procedural cartoon stripes or ovals
+  // - Zero rocky bump-mapping or plastic specular glare
+  // - Seamless mip-filtered spherical projection (with derivative seam fix)
+  // - Silver-gelatin monochrome (#f8f7f2 / #0c0c0c) -> deep eclipse crimson hover (#990000)
+  function buildFrag(useGrad) {
+    const ext = useGrad
+      ? "#extension GL_OES_standard_derivatives : enable\n#extension GL_EXT_shader_texture_lod : enable\n"
+      : "";
+    const samplerFn = useGrad
+      ? `
+        vec4 samplePlanet(sampler2D tex, vec2 uv) {
+          vec2 dx = dFdx(uv);
+          vec2 dy = dFdy(uv);
+          if (dx.x > 0.5) dx.x -= 1.0;
+          if (dx.x < -0.5) dx.x += 1.0;
+          if (dy.x > 0.5) dy.x -= 1.0;
+          if (dy.x < -0.5) dy.x += 1.0;
+          return texture2DGradEXT(tex, uv, dx, dy);
+        }
+      `
+      : `
+        vec4 samplePlanet(sampler2D tex, vec2 uv) {
+          return texture2D(tex, uv);
+        }
+      `;
 
-    uniform vec2  iResolution;
-    uniform float iTime;
-    uniform float uHover;
-    uniform float uReady;
-    uniform vec2  uMouse;
-    uniform float uMouseActive;
-    uniform sampler2D uTex;
+    return `
+      ${ext}
+      precision highp float;
 
-    const float PI = 3.14159265359;
+      uniform vec2      iResolution;
+      uniform float     iTime;
+      uniform float     uHover;
+      uniform float     uReady;
+      uniform vec2      uMouse;
+      uniform float     uMouseActive;
+      uniform sampler2D uTex;
 
-    float hash21(vec2 p) {
-      p = fract(p * vec2(123.34, 456.21));
-      p += dot(p, p + 45.32);
-      return fract(p.x * p.y);
-    }
+      const float PI  = 3.14159265359;
+      const float TAU = 6.28318530718;
 
-    float vnoise(vec2 p) {
-      vec2 i = floor(p);
-      vec2 f = fract(p);
-      vec2 u = f * f * (3.0 - 2.0 * f);
-      float a = hash21(i);
-      float b = hash21(i + vec2(1.0, 0.0));
-      float c = hash21(i + vec2(0.0, 1.0));
-      float d = hash21(i + vec2(1.0, 1.0));
-      return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-    }
-
-    float fbmJuno(vec2 p) {
-      float s = 0.0;
-      float amp = 0.52;
-      for (int i = 0; i < 3; i++) {
-        s += amp * vnoise(p);
-        p = p * vec2(2.12, 2.28) + vec2(13.7, 7.3);
-        amp *= 0.48;
-      }
-      return s;
-    }
-
-    void main() {
-      vec2 uv = (gl_FragCoord.xy + 0.5) / iResolution.xy;
-      float aspect = iResolution.x / max(iResolution.y, 1.0);
-      vec2 p = uv * 2.0 - 1.0;
-      p.x *= aspect;
-
-      float isMobile = step(aspect, 1.05);
-      float R = mix(1.38, max(1.15, aspect * 1.38), isMobile);
-      vec2 center = vec2(0.0, mix(-1.58, -R - 0.14, isMobile));
-
-      vec2 rel = p - center;
-      float dist = length(rel);
-
-      if (dist >= R + 0.18) {
-        gl_FragColor = vec4(0.0);
-        return;
+      float hash21(vec2 p) {
+        p = fract(p * vec2(234.34, 435.345));
+        p += dot(p, p + 34.23);
+        return fract(p.x * p.y);
       }
 
-      float px = 1.05 / max(iResolution.y, 1.0);
-      float inside = 1.0 - smoothstep(R - px, R + px, dist);
+      vec3 rotX(vec3 v, float a) {
+        float c = cos(a), s = sin(a);
+        return vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+      }
 
-      float distOut = max(0.0, dist - R);
-      float haloDecay = exp(-distOut * 22.0);
-      float tightRim = exp(-distOut * 88.0);
-      float upperArcMask = smoothstep(-0.35, 0.45, rel.y / R);
+      vec3 rotZ(vec3 v, float a) {
+        float c = cos(a), s = sin(a);
+        return vec3(v.x * c - v.y * s, v.x * s + v.y * c, v.z);
+      }
 
-      vec3 redHaloCol = mix(vec3(0.45, 0.01, 0.02), vec3(0.95, 0.14, 0.12), tightRim);
-      float haloAlpha = haloDecay * 0.78 * uHover * upperArcMask;
+      ${samplerFn}
 
-      vec2 n2 = rel / R;
-      float r2 = dot(n2, n2);
-      float nz = sqrt(max(0.0, 1.0 - min(r2, 1.0)));
-      vec3 N = normalize(vec3(n2.x, n2.y, nz));
+      void main() {
+        vec2 uv = (gl_FragCoord.xy + 0.5) / iResolution.xy;
+        float aspect = iResolution.x / max(iResolution.y, 1.0);
+        vec2 p = uv * 2.0 - 1.0;
+        p.x *= aspect;
 
-      vec2 mShift = uMouse * 0.03 * uMouseActive;
-      vec3 Ntilted = normalize(vec3(N.x - mShift.x, N.y - mShift.y, N.z));
+        // Majestic curved horizon arc leaving bottom corners cleanly over #f8f7f2 ivory
+        float isMobile = step(aspect, 1.05);
+        float R = mix(1.26, max(1.12, aspect * 1.48), isMobile);
+        vec2 center = vec2(0.0, mix(-1.40, -R - 0.15, isMobile));
 
-      float lon = atan(Ntilted.x, max(0.001, Ntilted.z)) / (2.0 * PI) + 0.5;
-      float lat = asin(clamp(Ntilted.y, -1.0, 1.0)) / PI + 0.5;
+        vec2 rel = p - center;
+        float dist = length(rel);
 
-      float latBand = Ntilted.y * 13.0;
-      float drift = iTime * 0.005 + 0.0075 * sin(latBand + iTime * 0.04);
-      float texU = lon + drift;
-      float texV = clamp(lat * 0.86 + 0.07, 0.02, 0.98);
+        if (dist >= R + 0.18) {
+          gl_FragColor = vec4(0.0);
+          return;
+        }
 
-      float h0 = texture2D(uTex, vec2(texU, texV)).r;
-      float epsU = 0.00075;
-      float epsV = 0.00110;
-      float hR = texture2D(uTex, vec2(texU + epsU, texV)).r;
-      float hL = texture2D(uTex, vec2(texU - epsU, texV)).r;
-      float hU = texture2D(uTex, vec2(texU, clamp(texV + epsV, 0.01, 0.99))).r;
-      float hD = texture2D(uTex, vec2(texU, clamp(texV - epsV, 0.01, 0.99))).r;
+        // Crisp sub-pixel anti-aliased sphere limb
+        float px = 1.15 / max(iResolution.y, 1.0);
+        float inside = 1.0 - smoothstep(R - px, R + px * 1.15, dist);
 
-      float hDetail = texture2D(uTex, vec2(texU * 2.15 + 0.19, clamp(texV * 1.92, 0.02, 0.98))).r;
-      vec2 flowGrad = vec2(hR - hL, hU - hD);
-      vec2 junoCoord = vec2(texU * 44.0 + flowGrad.y * 12.0, texV * 96.0 - flowGrad.x * 16.0);
-      float microWisp = fbmJuno(junoCoord);
-      float fineShear = fbmJuno(vec2(texU * 92.0 - microWisp * 2.2, texV * 185.0 + h0 * 3.1));
-      float filament = (microWisp * 0.62 + fineShear * 0.38) - 0.5;
+        vec2 n2 = rel / R;
+        float r2 = dot(n2, n2);
+        float nz = sqrt(max(0.0, 1.0 - min(r2, 1.0)));
+        vec3 Nview = normalize(vec3(n2.x, n2.y, nz));
 
-      float storm = clamp(h0 * 0.76 + hDetail * 0.18 + filament * 0.19, 0.0, 1.0);
-      float stormSculpt = pow(smoothstep(0.05, 0.96, storm), 1.38);
+        // Gentle pointer-reactive parallax tilt
+        vec2 mShift = uMouse * 0.022 * uMouseActive;
+        vec3 Nlit = normalize(vec3(Nview.x - mShift.x, Nview.y - mShift.y, Nview.z));
 
-      vec3 tangentX = normalize(vec3(N.z, 0.0, -N.x + 1e-4));
-      vec3 tangentY = normalize(cross(N, tangentX));
-      float dX = (hR - hL) * 3.9 + filament * 0.12;
-      float dY = (hU - hD) * 3.9 - filament * 0.10;
-      vec3 Nrelief = normalize(Ntilted + tangentX * dX + tangentY * dY);
+        // Pitch visible arc down onto Jupiter's lush equatorial zone, festoons & Great Red Spot
+        // (Center of visible arc sits at n2.y ~ 0.66 -> +0.72 rad)
+        vec3 Np = rotX(Nlit, 0.72);
+        Np = rotZ(Np, -0.095); // subtle authentic ~5.5 deg axial tilt
 
-      vec3 keyDir = normalize(vec3(-0.26, 0.72, 0.64));
-      vec3 fillDir = normalize(vec3(0.60, 0.32, 0.26));
-      float diffKey = max(0.0, dot(Nrelief, keyDir));
-      float diffFill = max(0.0, dot(Nrelief, fillDir));
-      float limbDark = smoothstep(0.0, 0.56, nz);
-      float topCrest = smoothstep(-0.25, 0.85, n2.y);
+        float lon = atan(Np.x, Np.z) / TAU + 0.5;
+        float lat = 0.5 - asin(clamp(Np.y, -1.0, 1.0)) / PI;
 
-      float spec = pow(max(0.0, dot(Nrelief, normalize(keyDir + vec3(0.0, 0.0, 1.0)))), 26.0) * stormSculpt * 0.24;
-      float rawLight = (0.26 + 0.72 * diffKey + 0.14 * diffFill) * mix(0.42, 1.0, limbDark) * mix(0.68, 1.08, topCrest);
+        // Frame Great Red Spot (~u=0.365) gracefully slightly left-of-center with ultra-gentle slow drift
+        float texU = lon - 0.105 + iTime * 0.0022;
+        float texV = clamp(lat, 0.01, 0.99);
 
-      float bwRaw = stormSculpt * rawLight + spec;
-      float bwVal = clamp((bwRaw * 1.15) / (0.72 + 0.45 * bwRaw), 0.0, 1.0);
+        float albedo = samplePlanet(uTex, vec2(texU, texV)).r;
 
-      vec3 monoColor = vec3(bwVal * 0.93, bwVal * 0.94, bwVal * 0.97);
-      monoColor += vec3(0.84, 0.88, 0.94) * pow(1.0 - nz, 5.2) * topCrest * 0.42;
+        // Elevated upper-left solar key lighting for genuine spherical depth
+        vec3 sunDir = normalize(vec3(-0.34, 0.58, 0.74));
+        float ndl = max(0.0, dot(Nlit, sunDir));
+        float ndv = max(0.0, Nview.z);
+        float upperArc = smoothstep(-0.22, 0.52, n2.y);
 
-      float mouseDist = length(p - uMouse);
-      float thermalFocus = exp(-mouseDist * mouseDist * 1.45) * uMouseActive;
-      float localHover = clamp(uHover * (0.90 + 0.22 * thermalFocus), 0.0, 1.0);
+        // Delicate outer Rayleigh atmospheric limb mist (subtle, never neon)
+        float distOut = max(0.0, dist - R);
+        float atmoMask = smoothstep(-0.35, 0.45, n2.y) * (0.45 + 0.55 * smoothstep(-0.35, 0.72, -n2.x * 0.40 + n2.y * 0.92));
+        float haloStr = (exp(-distOut * 130.0) * 0.42 + exp(-distOut * 34.0) * 0.11 + exp(-distOut * 12.0) * 0.03) * atmoMask;
+        vec3 monoHaloCol = mix(vec3(0.42, 0.43, 0.46), vec3(0.86, 0.85, 0.82), exp(-distOut * 95.0));
+        vec3 redHaloCol  = mix(vec3(0.40, 0.04, 0.05), vec3(0.92, 0.22, 0.18), exp(-distOut * 95.0));
+        vec3 haloRGB = mix(monoHaloCol, redHaloCol, uHover);
+        float haloAlpha = haloStr * mix(0.32, 0.88, uHover);
 
-      vec3 cAbyss   = vec3(0.02, 0.002, 0.003);
-      vec3 cBlood   = vec3(0.32, 0.010, 0.016);
-      vec3 cCrimson = vec3(0.68, 0.035, 0.045);
-      vec3 cScarlet = vec3(0.92, 0.125, 0.095);
-      vec3 cCrest   = vec3(1.00, 0.780, 0.740);
+        // Physically authentic Minnaert planetary limb darkening for real gas giants
+        float k = 0.88;
+        float minnaert = pow(max(0.001, ndl), k) * pow(max(0.001, ndv), max(0.0, k - 0.58));
+        float wrapped = clamp((dot(Nlit, sunDir) + 0.22) / 1.22, 0.0, 1.0);
+        float light = mix(0.14, 1.06, wrapped * 0.34 + minnaert * 0.74);
+        light *= mix(0.76, 1.08, upperArc);
 
-      float rv = clamp(bwVal * (0.92 + 0.14 * thermalFocus), 0.0, 1.0);
-      vec3 redColor = cAbyss;
-      redColor = mix(redColor, cBlood,   smoothstep(0.05, 0.30, rv));
-      redColor = mix(redColor, cCrimson, smoothstep(0.28, 0.60, rv));
-      redColor = mix(redColor, cScarlet, smoothstep(0.58, 0.85, rv));
-      redColor = mix(redColor, cCrest,   smoothstep(0.84, 0.99, rv));
+        // Soft upper-atmosphere scattering haze curving across the sunlit limb
+        float limb = pow(clamp(1.0 - ndv, 0.0, 1.0), 4.0);
+        float innerScatter = limb * (0.28 + 0.72 * wrapped) * upperArc;
 
-      redColor += vec3(0.95, 0.10, 0.10) * pow(1.0 - nz, 3.4) * topCrest * (0.85 + 0.42 * thermalFocus);
+        // Clean photographic contrast preserving all delicate NASA festoons & swirls
+        float cloud = clamp((albedo - 0.5) * 1.18 + 0.5, 0.02, 0.99);
+        float tonal = cloud * light;
+        tonal = clamp(tonal / (0.86 + 0.24 * tonal), 0.0, 1.0);
 
-      float organicHover = smoothstep(0.0, 1.0, clamp(localHover * 1.24 - (1.0 - stormSculpt) * 0.16 * (1.0 - localHover), 0.0, 1.0));
-      vec3 planetCol = mix(monoColor, redColor, organicHover);
+        // 1) Monochrome Silver-Gelatin Editorial Palette (matches #f8f7f2 ivory & #0c0c0c ink)
+        vec3 mShadow = vec3(0.045, 0.048, 0.055);
+        vec3 mBelt   = vec3(0.180, 0.186, 0.198);
+        vec3 mMid    = vec3(0.455, 0.460, 0.468);
+        vec3 mZone   = vec3(0.755, 0.752, 0.742);
+        vec3 mCrest  = vec3(0.950, 0.942, 0.918);
 
-      vec3 finalRGB = mix(redHaloCol, planetCol, inside);
-      float finalAlpha = max(inside, haloAlpha) * uReady;
+        vec3 monoCol = mShadow;
+        monoCol = mix(monoCol, mBelt,  smoothstep(0.04, 0.28, tonal));
+        monoCol = mix(monoCol, mMid,   smoothstep(0.24, 0.54, tonal));
+        monoCol = mix(monoCol, mZone,  smoothstep(0.48, 0.78, tonal));
+        monoCol = mix(monoCol, mCrest, smoothstep(0.74, 0.98, tonal));
+        monoCol = mix(monoCol, vec3(0.86, 0.87, 0.89), innerScatter * 0.46);
 
-      gl_FragColor = vec4(clamp(finalRGB, 0.0, 1.0), clamp(finalAlpha, 0.0, 1.0));
-    }
-  `;
+        // 2) Refined Eclipse-Crimson Infrared Hover Palette (harmonized with --accent: #990000)
+        float mouseDist = length(p - uMouse);
+        float thermal = exp(-mouseDist * mouseDist * 1.25) * uMouseActive;
+        float rt = clamp(tonal * (0.94 + 0.10 * thermal), 0.0, 1.0);
+
+        vec3 rShadow = vec3(0.048, 0.008, 0.011);
+        vec3 rBelt   = vec3(0.220, 0.024, 0.030);
+        vec3 rMid    = vec3(0.515, 0.064, 0.062);
+        vec3 rZone   = vec3(0.775, 0.195, 0.160);
+        vec3 rCrest  = vec3(0.955, 0.805, 0.760);
+
+        vec3 redCol = rShadow;
+        redCol = mix(redCol, rBelt,  smoothstep(0.04, 0.28, rt));
+        redCol = mix(redCol, rMid,   smoothstep(0.24, 0.54, rt));
+        redCol = mix(redCol, rZone,  smoothstep(0.48, 0.78, rt));
+        redCol = mix(redCol, rCrest, smoothstep(0.74, 0.98, rt));
+        redCol = mix(redCol, vec3(0.94, 0.28, 0.22), innerScatter * (0.58 + 0.18 * thermal));
+
+        float blendHover = smoothstep(0.0, 1.0, clamp(uHover * (1.12 + 0.15 * thermal) - (1.0 - albedo) * 0.12 * (1.0 - uHover), 0.0, 1.0));
+        vec3 planetRGB = mix(monoCol, redCol, blendHover);
+
+        // Whisper-subtle photographic grain preventing 8-bit banding on shadow terminator
+        float grain = (hash21(gl_FragCoord.xy + fract(iTime * 0.07) * 100.0) - 0.5) * 0.009;
+        planetRGB = clamp(planetRGB + grain * inside, 0.0, 1.0);
+
+        vec3 finalRGB = mix(haloRGB, planetRGB, inside);
+        float finalAlpha = max(inside, haloAlpha) * uReady;
+
+        gl_FragColor = vec4(clamp(finalRGB, 0.0, 1.0), clamp(finalAlpha, 0.0, 1.0));
+      }
+    `;
+  }
 
   function initHeroPlanet() {
     const canvas = document.getElementById("hero-planet-canvas");
@@ -180,19 +210,33 @@
       const sh = gl.createShader(type);
       gl.shaderSource(sh, src);
       gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null;
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        gl.deleteShader(sh);
+        return null;
+      }
       return sh;
     }
 
-    const vs = compile(gl.VERTEX_SHADER, VERT);
-    const fs = compile(gl.FRAGMENT_SHADER, FRAG);
-    if (!vs || !fs) return;
+    function link(useGrad) {
+      const vs = compile(gl.VERTEX_SHADER, VERT);
+      const fs = compile(gl.FRAGMENT_SHADER, buildFrag(useGrad));
+      if (!vs || !fs) return null;
+      const p = gl.createProgram();
+      gl.attachShader(p, vs);
+      gl.attachShader(p, fs);
+      gl.linkProgram(p);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+        gl.deleteProgram(p);
+        return null;
+      }
+      return p;
+    }
 
-    const prog = gl.createProgram();
-    gl.attachShader(prog, vs);
-    gl.attachShader(prog, fs);
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    const canGrad = Boolean(gl.getExtension("OES_standard_derivatives") && gl.getExtension("EXT_shader_texture_lod"));
+    const prog = (canGrad ? link(true) : null) || link(false);
+    if (!prog) return;
     gl.useProgram(prog);
 
     const buf = gl.createBuffer();
@@ -214,42 +258,38 @@
 
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([20, 20, 22, 255]));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([32, 34, 38, 255]));
 
     let texReady = false;
     let readyVal = 0;
+
+    const aniso = gl.getExtension("EXT_texture_filter_anisotropic") || gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+    const maxAniso = aniso ? Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4) : 0;
 
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = function () {
       gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      const aniso = gl.getExtension("EXT_texture_filter_anisotropic") || gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
-      if (aniso) {
-        const maxAniso = gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 4;
-        gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(maxAniso, 8));
-      }
       gl.generateMipmap(gl.TEXTURE_2D);
+      if (aniso && maxAniso > 1) {
+        gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, maxAniso);
+      }
       texReady = true;
       wake();
     };
-    img.onerror = function () {
-      if (!img.dataset.fallback) {
-        img.dataset.fallback = "1";
-        img.src = "/planet-storm-texture.jpg";
-      }
-    };
-    img.src = "/planet-storm-4k.webp";
+    img.src = "/planet-jupiter-4k.webp";
 
     let width = 0, height = 0;
     let rectLeft = 0, rectTop = 0, rectWidth = 1, rectHeight = 1;
 
     function measure() {
-      // Full Retina 2x sharpness on Hero sphere for razor-crisp storm bands
+      // Full Retina 2x DPR for crisp real 4K spacecraft detail
       const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
       const r = canvas.getBoundingClientRect();
       rectLeft = r.left;
@@ -294,8 +334,8 @@
       targetMouseActive = 1.0;
 
       const isMobile = aspect <= 1.05;
-      const R = isMobile ? Math.max(1.15, aspect * 1.38) : 1.38;
-      const cy = isMobile ? -R - 0.14 : -1.58;
+      const R = isMobile ? Math.max(1.12, aspect * 1.48) : 1.26;
+      const cy = isMobile ? -R - 0.15 : -1.40;
       const dist = Math.hypot(px, py - cy);
 
       targetHover = dist <= R + 0.08 ? 1.0 : 0.0;
@@ -319,7 +359,13 @@
       }
     }, { passive: true });
 
-    // Power-aware scheduling: stop rendering when tab hidden OR scrolled past sticky hero
+    hero.addEventListener("touchend", function () {
+      lastInteractionTime = performance.now();
+      targetHover = 0.0;
+      targetMouseActive = 0.0;
+      wake();
+    }, { passive: true });
+
     let isHeroVisibleOnScreen = true;
     let rafId = null;
     let lastDrawTime = 0;
@@ -337,9 +383,7 @@
     }
 
     window.addEventListener("scroll", function () {
-      if (shouldRun()) {
-        wake();
-      }
+      if (shouldRun()) wake();
     }, { passive: true });
 
     document.addEventListener("visibilitychange", function () {
@@ -365,8 +409,10 @@
         return;
       }
 
-      // Adaptive throttling: full 60fps during motion/hover, gentle 24fps at idle rest
-      const isAnimatingHover = Math.abs(targetHover - currentHover) > 0.002 || Math.abs(targetMouseActive - curMouseActive) > 0.004 || currentHover > 0.005;
+      const isAnimatingHover =
+        Math.abs(targetHover - currentHover) > 0.002 ||
+        Math.abs(targetMouseActive - curMouseActive) > 0.004 ||
+        currentHover > 0.005;
       const recentlyInteracted = (now - lastInteractionTime) < 2500 || readyVal < 1.0;
       const minInterval = (isAnimatingHover || recentlyInteracted) ? 0 : 41;
 
@@ -378,13 +424,13 @@
 
       const t = (now - startTime) * 0.001;
       if (texReady && readyVal < 1.0) {
-        readyVal = Math.min(1.0, readyVal + 0.06);
+        readyVal = Math.min(1.0, readyVal + 0.07);
       }
 
-      const hoverLerp = targetHover > currentHover ? 0.095 : 0.06;
+      const hoverLerp = targetHover > currentHover ? 0.085 : 0.055;
       currentHover += (targetHover - currentHover) * hoverLerp;
-      curMouseX += (mouseX - curMouseX) * 0.1;
-      curMouseY += (mouseY - curMouseY) * 0.1;
+      curMouseX += (mouseX - curMouseX) * 0.09;
+      curMouseY += (mouseY - curMouseY) * 0.09;
       curMouseActive += (targetMouseActive - curMouseActive) * 0.08;
 
       gl.clearColor(0, 0, 0, 0);

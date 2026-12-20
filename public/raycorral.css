@@ -6818,18 +6818,24 @@ textarea.w-input, textarea.w-select {
 .hero_content-bot-line {
   z-index: 5 !important;
   pointer-events: none !important;
+  mix-blend-mode: normal !important;
 }
 
 .hero_content-bot-line .p-16 {
   color: #0c0c0c !important;
   mix-blend-mode: normal !important;
+  text-shadow: none !important;
 }
 
 .hero_content-bot-line .button {
   pointer-events: auto !important;
-  background-color: rgba(12, 12, 12, 0.72) !important;
-  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  background-color: rgba(12, 12, 12, 0.78) !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
   color: #fff !important;
+  width: auto !important;
+  flex: 0 0 auto !important;
 }
 
 .hero_content-bot-line .button:hover {
@@ -6838,6 +6844,9 @@ textarea.w-input, textarea.w-select {
 }
 
 @media screen and (max-width: 767px) {
+  .unicorn-bg_embed {
+    display: none !important;
+  }
   .hero_content {
     padding-top: 16vw !important;
   }
@@ -6856,16 +6865,22 @@ textarea.w-input, textarea.w-select {
     gap: 4.5vw !important;
     padding-left: 4.5vw !important;
     padding-right: 4.5vw !important;
+    mix-blend-mode: difference !important;
+  }
+  .p-20.hero-diff {
+    color: #f8f7f2 !important;
   }
   .p-20.hero-diff.hero-info {
     width: auto !important;
-  }
-  .hero_content-bot-line.absolute {
-    display: none !important;
+    color: #f8f7f2 !important;
   }
   .hero_content-bot-line {
     padding: 0 4.5vw 6.5vw !important;
     justify-content: center !important;
+  }
+  .hero_content-bot-line .button {
+    padding: 13px 26px !important;
+    width: auto !important;
   }
 }
 
@@ -7444,13 +7459,35 @@ textarea.w-input, textarea.w-select {
   padding-top: 0.5vw;
 }
 
+.mob-menu_pp {
+  z-index: 250 !important;
+  background-color: var(--black) !important;
+}
+
+.mob-menu_icon,
+.cross-icon {
+  cursor: pointer;
+}
+
 .mission-seal {
-  width: 24vw;
-  height: 24vw;
+  width: 11.5vw;
+  height: 11.5vw;
   position: absolute;
-  inset: 12vw 11vw auto auto;
+  inset: auto 2.2vw 14vw auto;
   pointer-events: none;
   z-index: 3;
+}
+
+.philanthropy-content {
+  padding-top: 4.8vw !important;
+}
+
+.footer {
+  padding-top: 5.2vw !important;
+}
+
+.animated-sign_svg-wrapper {
+  padding-right: 1.5vw !important;
 }
 
 .mission-seal__ring {
@@ -7737,16 +7774,61 @@ a.mission-card:hover {
 }
 
 @media screen and (max-width: 767px) {
+  .philanthropy-content {
+    padding-top: 18vw !important;
+    padding-bottom: 12vw !important;
+  }
   .mission-card {
     width: 76vw;
   }
   .mission-seal {
-    width: 44vw;
-    height: 44vw;
-    top: 38vw;
-    right: -4vw;
+    display: none !important;
   }
   .mission-card__overlay {
     padding: 4.5vw;
+  }
+  .footer-mini_wr {
+    padding: 22vw 5vw 5vw !important;
+    justify-content: space-between !important;
+    gap: 1.25rem !important;
+  }
+  .footer {
+    padding-top: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    gap: 1.25rem !important;
+  }
+  .footer-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 1.05rem !important;
+    width: 100% !important;
+  }
+  .footer-row.second-row {
+    margin-top: 0.75rem !important;
+  }
+  .footer-column_last {
+    gap: 0.75rem !important;
+  }
+  .footer-info,
+  .footer-column {
+    width: 100% !important;
+  }
+  .footer-column.abs {
+    position: static !important;
+    inset: auto !important;
+    margin-top: 0.25rem !important;
+    width: 100% !important;
+  }
+  .footer .header_menu-links.horizontal {
+    flex-wrap: wrap !important;
+    gap: 0.5rem 1.25rem !important;
+  }
+  .footer-socials {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .animated-sign_svg-wrapper {
+    padding-right: 3vw !important;
   }
 }

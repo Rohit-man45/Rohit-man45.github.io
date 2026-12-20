@@ -210,6 +210,9 @@ __auroraOnReady(() => {
 const lenis = new Lenis({
   autoRaf: true,
 });
+if (typeof ScrollTrigger !== 'undefined' && lenis.on) {
+  lenis.on('scroll', ScrollTrigger.update);
+}
 
 // --- SCRIPT 4 ---
 gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin);
@@ -407,6 +410,8 @@ function initHighlightText(){
 
   let splitHeadingTargets = document.querySelectorAll("[data-highlight-text]")
   splitHeadingTargets.forEach((heading) => {
+    if (getComputedStyle(heading.closest('section, div') || heading).display === 'none') return;
+    if (heading.offsetParent === null) return;
     
     const scrollStart = heading.getAttribute("data-highlight-scroll-start") || "top 90%"
     const scrollEnd = heading.getAttribute("data-highlight-scroll-end") || "center 40%"
@@ -721,8 +726,10 @@ function initPreviewFollower() {
     }, { passive: true });
 
     // Enter/leave per item within this wrap
+    let clearTimer = null;
     items.forEach((item, index) => {
       item.addEventListener('mouseenter', () => {
+        if (clearTimer) { clearTimer.kill(); clearTimer = null; }
         const forward = prevIndex === null || index > prevIndex;
         prevIndex = index;
 
@@ -734,7 +741,7 @@ function initPreviewFollower() {
             duration,
             ease,
             overwrite: 'auto',
-            onComplete: () => el.remove()
+            onComplete: () => { if (el.parentNode) el.remove(); }
           });
         });
 
@@ -756,24 +763,26 @@ function initPreviewFollower() {
       });
 
       item.addEventListener('mouseleave', () => {
-        const el = follower.querySelector('[data-follower-visual]');
-        if (!el) return;
-        gsap.killTweensOf(el);
-        gsap.to(el, {
-          yPercent: -offset,
-          duration,
-          ease,
-          overwrite: 'auto',
-          onComplete: () => el.remove()
+        follower.querySelectorAll('[data-follower-visual]').forEach(el => {
+          gsap.killTweensOf(el);
+          gsap.to(el, {
+            yPercent: -offset,
+            duration,
+            ease,
+            overwrite: 'auto',
+            onComplete: () => { if (el.parentNode) el.remove(); }
+          });
         });
       });
     });
 
-    // If pointer leaves the collection, clear any visuals
+    // If pointer leaves the collection, clear any visuals cleanly
     collection.addEventListener('mouseleave', () => {
-      follower.querySelectorAll('[data-follower-visual]').forEach(el => {
-        gsap.killTweensOf(el);
-        gsap.delayedCall(duration, () => el.remove());
+      if (clearTimer) clearTimer.kill();
+      const pending = Array.from(follower.querySelectorAll('[data-follower-visual]'));
+      clearTimer = gsap.delayedCall(duration, () => {
+        pending.forEach(el => { if (el.parentNode) el.remove(); });
+        clearTimer = null;
       });
       firstEntry = true;
       prevIndex = null;
@@ -785,129 +794,53 @@ __auroraOnReady(() =>{
   initPreviewFollower();
 })
 
-// --- SCRIPT 10 ---
-// -----------------------------------------
-// PAGE TRANSITIONS
-// -----------------------------------------
-
-function runPageOnceAnimation(next) {
-  const tl = gsap.timeline();
-
-  tl.call(() => {
-    resetPage(next);
-  }, null, 0);
-
-  return tl;
-}
-
-function runPageLeaveAnimation(current, next) {
-  const transitionWrap = document.querySelector("[data-transition-wrap]");
-  const transitionDark = transitionWrap.querySelector("[data-transition-dark]");
-
-  const tl = gsap.timeline({
-    onComplete: () => {
-      current.remove(); 
-    }
-  })
-  
-  CustomEase.create("parallax", "0.7, 0.05, 0.13, 1");
-  
-  if (reducedMotion) {
-    // Immediate swap behavior if user prefers reduced motion
-    return tl.set(current, { autoAlpha: 0 });
-  }
-  
-  tl.set(transitionWrap, {
-    zIndex: 2
-  });
-  
-  tl.fromTo(transitionDark, {
-    autoAlpha: 0
-  },{
-    autoAlpha: 0.8,
-    duration: 1.2,
-    ease: "parallax"
-  }, 0);
-  
-  tl.fromTo(current,{
-    y: "0vh"
-  },{
-    y: "-25vh",
-    duration: 1.2,
-    ease: "parallax",
-  }, 0);
-  
-  tl.set(transitionDark, {
-    autoAlpha: 0,
-  });
-
-  return tl;
-}
-
-function runPageEnterAnimation(next){
-  const tl = gsap.timeline();
-  
-  if (reducedMotion) {
-    // Immediate swap behavior if user prefers reduced motion
-    tl.set(next, { autoAlpha: 1 });
-    tl.add("pageReady")
-    tl.call(resetPage, [next], "pageReady");
-    return new Promise(resolve => tl.call(resolve, null, "pageReady"));
-  }
-  
-  tl.add("startEnter", 0);
-  
-  tl.set(next, {
-    zIndex: 3
-  });
-  
-  tl.fromTo(next, {
-    y: "100vh"
-  }, {
-    y: "0vh",
-    duration: 1.2,
-    clearProps: "all",
-    ease: "parallax"
-  }, "startEnter");
-
-  tl.add("pageReady");
-  tl.call(resetPage, [next], "pageReady");
-
-  return new Promise(resolve => {
-    tl.call(resolve, null, "pageReady");
-  });
-}
+// --- SCRIPT 10 (Unused Barba transition hooks removed) ---
 
 // --- SCRIPT 11 ---
 gsap.registerPlugin(ScrollTrigger);
 
 function initFooterParallax(){
-  document.querySelectorAll('[data-footer-parallax]').forEach(el => {
-    const tl = gsap.timeline({
-      scrollTrigger: {
-        trigger: el,
-        start: 'clamp(top bottom)',
-        end: 'clamp(top top)',
-        scrub: true
-      }
-    });
-  
-    const inner = el.querySelector('[data-footer-parallax-inner]');
-    const dark  = el.querySelector('[data-footer-parallax-dark]');
-  
-    if (inner) {
-      tl.from(inner, {
-        yPercent: -25,
-        ease: 'linear'
+  if (typeof gsap === 'undefined' || !gsap.matchMedia) return;
+  const mmFooter = gsap.matchMedia();
+  mmFooter.add('(min-width: 768px)', () => {
+    const tls = [];
+    document.querySelectorAll('[data-footer-parallax]').forEach(el => {
+      const tl = gsap.timeline({
+        scrollTrigger: {
+          trigger: el,
+          start: 'clamp(top bottom)',
+          end: 'clamp(top top)',
+          scrub: true
+        }
       });
-    }
-  
-    if (dark) {
-      tl.from(dark, {
-        opacity: 0.5,
-        ease: 'linear'
-      }, '<');
-    }
+
+      const inner = el.querySelector('[data-footer-parallax-inner]');
+      const dark  = el.querySelector('[data-footer-parallax-dark]');
+
+      if (inner) {
+        tl.from(inner, {
+          yPercent: -25,
+          ease: 'linear'
+        });
+      }
+
+      if (dark) {
+        tl.from(dark, {
+          opacity: 0.5,
+          ease: 'linear'
+        }, '<');
+      }
+      tls.push(tl);
+    });
+    return () => {
+      tls.forEach(tl => {
+        if (tl.scrollTrigger) tl.scrollTrigger.kill();
+        tl.kill();
+      });
+      document.querySelectorAll('[data-footer-parallax-inner], [data-footer-parallax-dark]').forEach(n => {
+        gsap.set(n, { clearProps: 'transform,opacity' });
+      });
+    };
   });
 }
 // Initialize Footer with Parallax Effect
@@ -1152,10 +1085,17 @@ __auroraOnReady(() => {
     e.preventDefault();
     e.stopImmediatePropagation();
 
-    const closeCross = document.querySelector('.cross-icon');
-    const mobPopup = document.querySelector('.mob-menu_pp');
-    if (mobPopup && getComputedStyle(mobPopup).display === 'flex' && closeCross) {
-      closeCross.dispatchEvent(new Event('click', { bubbles: true }));
+    const closeMobMenu = () => {
+      const mobPopup = document.querySelector('.mob-menu_pp');
+      if (mobPopup) {
+        mobPopup.style.display = 'none';
+        mobPopup.style.opacity = '0';
+        mobPopup.style.pointerEvents = 'none';
+      }
+    };
+    const mobPopupCheck = document.querySelector('.mob-menu_pp');
+    if (mobPopupCheck && getComputedStyle(mobPopupCheck).display !== 'none') {
+      closeMobMenu();
     }
 
     let destY = 0;
@@ -1172,15 +1112,15 @@ __auroraOnReady(() => {
 
     if (typeof lenis !== 'undefined' && lenis.scrollTo) {
       if (Math.abs(window.scrollY - destY) > 2) {
-        lenis.scrollTo(window.scrollY, { immediate: true, force: true });
         lenis.scrollTo(destY, {
-          duration: 0.9,
+          duration: 0.85,
           force: true,
           onComplete: () => {
-            if (Math.abs(window.scrollY - destY) > 8) {
+            if (Math.abs(window.scrollY - destY) > 12) {
               window.scrollTo({ top: destY, behavior: 'auto' });
               if (lenis.resize) lenis.resize();
             }
+            if (typeof ScrollTrigger !== 'undefined') ScrollTrigger.update();
             updateActiveNav();
           }
         });
@@ -1242,20 +1182,63 @@ __auroraOnReady(() => {
   window.addEventListener('resize', updateActiveNav, { passive: true });
   updateActiveNav();
 
-  // Interactive email copy button in Footer
+  // Reliable mobile menu open/close controller (mouse, touch & keyboard)
+  const mobMenuOpen = document.querySelector('.mob-menu_icon');
+  const mobMenuClose = document.querySelector('.cross-icon');
+  const mobMenuDrawer = document.querySelector('.mob-menu_pp');
+  const setMobMenuOpen = (open) => {
+    if (!mobMenuDrawer) return;
+    mobMenuDrawer.style.display = open ? 'flex' : 'none';
+    mobMenuDrawer.style.opacity = open ? '1' : '0';
+    mobMenuDrawer.style.pointerEvents = open ? 'auto' : 'none';
+    mobMenuDrawer.style.transform = open ? 'translate3d(0,0,0)' : '';
+  };
+  if (mobMenuOpen) {
+    mobMenuOpen.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setMobMenuOpen(true);
+    }, true);
+    mobMenuOpen.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setMobMenuOpen(true);
+      }
+    });
+  }
+  if (mobMenuClose) {
+    mobMenuClose.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setMobMenuOpen(false);
+    }, true);
+    mobMenuClose.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        setMobMenuOpen(false);
+      }
+    });
+  }
+
+  // Interactive email copy button in Footer (safe against rapid double-clicks)
   const emailBtn = document.getElementById('copy-email-btn');
   if (emailBtn) {
+    const label = emailBtn.querySelector('.email-btn-label');
+    const originalLabel = label ? label.textContent : '';
+    let copyResetTimer = null;
     emailBtn.addEventListener('click', (e) => {
       e.preventDefault();
       const email = 'kumar.rohit2003@icloud.com';
-      const label = emailBtn.querySelector('.email-btn-label');
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(email).catch(() => {});
       }
       if (label) {
-        const orig = label.textContent;
         label.textContent = 'Copied: ' + email + ' ✓';
-        setTimeout(() => { label.textContent = orig; }, 2400);
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+          label.textContent = originalLabel;
+          copyResetTimer = null;
+        }, 2400);
       }
     });
   }
