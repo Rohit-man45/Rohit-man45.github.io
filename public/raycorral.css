@@ -6763,19 +6763,21 @@ textarea.w-input, textarea.w-select {
   z-index: 101 !important;
 }
 
-/* Ensure smooth 60fps rendering */
+/* Full-strength black movable ink blob & grainy background (single-level difference -> Safari-safe) */
 .unicorn-bg_embed {
   z-index: 0 !important;
   pointer-events: none !important;
+  opacity: 1 !important;
 }
 
-/* Hero Planet Dome & Framing Overrides */
+/* Hero Planet Dome & Framing Overrides (zero nested mix-blend-mode & zero backdrop-filter) */
 .hero {
   background-color: var(--main-white) !important;
   height: 100svh !important;
   min-height: 100svh !important;
   max-height: 100svh !important;
   overflow: hidden !important;
+  overflow: clip !important;
 }
 
 .hero_content {
@@ -6784,11 +6786,26 @@ textarea.w-input, textarea.w-select {
   height: 100% !important;
   justify-content: flex-start !important;
   padding-top: 3.4vw !important;
+  position: relative !important;
+  z-index: 3 !important;
+  mix-blend-mode: difference !important;
+}
+
+/* Prevent nested mix-blend-mode (fixes Safari white-on-white double-blend/drop bug) */
+.hero_content * {
+  mix-blend-mode: normal !important;
+}
+
+.h-325.hero-h {
+  color: #ffffff !important;
+  mix-blend-mode: normal !important;
 }
 
 .p-hand {
   inset: 18.6vw 2.6vw auto auto !important;
   font-size: 2.28vw !important;
+  color: #ffffff !important;
+  mix-blend-mode: normal !important;
 }
 
 .hero_content-mid {
@@ -6799,10 +6816,24 @@ textarea.w-input, textarea.w-select {
   padding-right: 1.04vw !important;
   grid-column-gap: 0 !important;
   grid-row-gap: 0 !important;
+  mix-blend-mode: normal !important;
+}
+
+.p-20.hero-diff {
+  color: #ffffff !important;
+  mix-blend-mode: normal !important;
 }
 
 .p-20.hero-diff.hero-info {
-  width: 18.5vw !important;
+  width: 19vw !important;
+  color: #ffffff !important;
+  font-weight: 500 !important;
+  mix-blend-mode: normal !important;
+}
+
+.p-20.hero-diff.hero-info strong {
+  color: #ffffff !important;
+  font-weight: 800 !important;
 }
 
 .hero-planet-canvas {
@@ -6810,7 +6841,7 @@ textarea.w-input, textarea.w-select {
   inset: 0%;
   width: 100%;
   height: 100%;
-  z-index: 2;
+  z-index: 1 !important;
   pointer-events: none;
   display: block;
 }
@@ -6829,11 +6860,12 @@ textarea.w-input, textarea.w-select {
 
 .hero_content-bot-line .button {
   pointer-events: auto !important;
-  background-color: rgba(12, 12, 12, 0.78) !important;
+  background-color: #0c0c0c !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
-  color: #fff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: #f8f7f2 !important;
+  mix-blend-mode: normal !important;
   width: auto !important;
   flex: 0 0 auto !important;
 }
@@ -6841,6 +6873,7 @@ textarea.w-input, textarea.w-select {
 .hero_content-bot-line .button:hover {
   background-color: var(--accent) !important;
   border-color: var(--accent) !important;
+  color: #ffffff !important;
 }
 
 @media screen and (max-width: 767px) {
@@ -6849,6 +6882,7 @@ textarea.w-input, textarea.w-select {
   }
   .hero_content {
     padding-top: 16vw !important;
+    mix-blend-mode: normal !important;
   }
   .p-hand {
     position: relative !important;
@@ -6858,6 +6892,7 @@ textarea.w-input, textarea.w-select {
     margin-top: 2.5vw !important;
     margin-right: 4.5vw !important;
     font-size: 5.4vw !important;
+    color: #0c0c0c !important;
   }
   .hero_content-mid {
     margin-top: 5.5vw !important;
@@ -6865,14 +6900,20 @@ textarea.w-input, textarea.w-select {
     gap: 4.5vw !important;
     padding-left: 4.5vw !important;
     padding-right: 4.5vw !important;
-    mix-blend-mode: difference !important;
+    mix-blend-mode: normal !important;
+  }
+  .h-325.hero-h {
+    color: #0c0c0c !important;
   }
   .p-20.hero-diff {
-    color: #f8f7f2 !important;
+    color: #0c0c0c !important;
   }
   .p-20.hero-diff.hero-info {
     width: auto !important;
-    color: #f8f7f2 !important;
+    color: #1c1c1c !important;
+  }
+  .p-20.hero-diff.hero-info strong {
+    color: #0c0c0c !important;
   }
   .hero_content-bot-line {
     padding: 0 4.5vw 6.5vw !important;

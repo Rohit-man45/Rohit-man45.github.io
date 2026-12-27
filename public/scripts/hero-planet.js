@@ -77,8 +77,8 @@
 
         // Majestic curved horizon arc leaving bottom corners cleanly over #f8f7f2 ivory
         float isMobile = step(aspect, 1.05);
-        float R = mix(1.26, max(1.12, aspect * 1.48), isMobile);
-        vec2 center = vec2(0.0, mix(-1.40, -R - 0.15, isMobile));
+        float R = mix(1.22, max(1.12, aspect * 1.48), isMobile);
+        vec2 center = vec2(0.0, mix(-1.46, -R - 0.15, isMobile));
 
         vec2 rel = p - center;
         float dist = length(rel);
@@ -334,8 +334,8 @@
       targetMouseActive = 1.0;
 
       const isMobile = aspect <= 1.05;
-      const R = isMobile ? Math.max(1.12, aspect * 1.48) : 1.26;
-      const cy = isMobile ? -R - 0.15 : -1.40;
+      const R = isMobile ? Math.max(1.12, aspect * 1.48) : 1.22;
+      const cy = isMobile ? -R - 0.15 : -1.46;
       const dist = Math.hypot(px, py - cy);
 
       targetHover = dist <= R + 0.08 ? 1.0 : 0.0;
